@@ -1,14 +1,23 @@
 import { useState, useEffect, useMemo } from "react";
 import { View, Text, TouchableOpacity, useWindowDimensions } from "react-native";
+import {
+  JH,
+  jhControlCard,
+  jhMutedBox,
+  jhPill,
+  jhPillText,
+  jhTitle,
+} from "./theme";
 
 interface SumControlProps {
   availableKeys: string[];
   data: Record<string, any>[] | null;
+  compact?: boolean;
 }
 
-export function SumControl({ availableKeys, data }: SumControlProps) {
+export function SumControl({ availableKeys, data, compact = false }: SumControlProps) {
   const { width } = useWindowDimensions();
-  const isSmall = width < 768;
+  const isStacked = width < 768 || compact;
 
   const [selectedSumKeys, setSelectedSumKeys] = useState<string[]>([]);
 
@@ -53,68 +62,31 @@ export function SumControl({ availableKeys, data }: SumControlProps) {
 
   if (numericKeys.length === 0) return null;
 
-  const fs = isSmall ? 12 : 13;
+  const fs = isStacked ? 12 : 13;
 
   return (
-    <View
-      style={{
-        borderWidth: 0,
-        backgroundColor: "#ffffff",
-        padding: isSmall ? 14 : 18,
-        borderRadius: 16,
-        marginBottom: isSmall ? 14 : 18,
-        shadowColor: "#64748b",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <Text style={{ fontSize: isSmall ? 14 : 15, fontWeight: "700", color: "#1e293b", marginBottom: isSmall ? 10 : 14, letterSpacing: -0.2 }}>
+    <View style={jhControlCard(isStacked)}>
+      <Text style={[jhTitle(isStacked), { marginBottom: isStacked ? 10 : 12 }]}>
         Aggregate
       </Text>
 
-      {/* Numeric key pills */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: isSmall ? 8 : 10 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: isStacked ? 8 : 10 }}>
         {numericKeys.map((key) => {
           const isSelected = selectedSumKeys.includes(key);
           return (
             <TouchableOpacity
               key={key}
               onPress={() => toggleSumKey(key)}
-              style={{
-                paddingVertical: isSmall ? 8 : 9,
-                paddingHorizontal: isSmall ? 14 : 18,
-                borderRadius: 12,
-                backgroundColor: isSelected ? "#2563eb" : "#f1f5f9",
-                borderWidth: 0,
-              }}
+              style={jhPill(isSelected, isStacked)}
             >
-              <Text
-                style={{
-                  color: isSelected ? "#fff" : "#64748b",
-                  fontSize: fs,
-                  fontWeight: "600",
-                }}
-              >
-                Σ {key}
-              </Text>
+              <Text style={jhPillText(isSelected, isStacked)}>Σ {key}</Text>
             </TouchableOpacity>
           );
         })}
       </View>
 
-      {/* Results */}
       {selectedSumKeys.length > 0 && (
-        <View
-          style={{
-            marginTop: isSmall ? 12 : 16,
-            backgroundColor: "#f8fafc",
-            borderRadius: 14,
-            padding: isSmall ? 12 : 16,
-            borderWidth: 0,
-          }}
-        >
+        <View style={{ ...jhMutedBox(isStacked), marginTop: isStacked ? 12 : 14 }}>
           {selectedSumKeys.map((key, idx) => {
             const r = sumResults[key];
             if (!r) return null;
@@ -123,33 +95,33 @@ export function SumControl({ availableKeys, data }: SumControlProps) {
               <View
                 key={key}
                 style={{
-                  flexDirection: isSmall ? "column" : "row",
-                  alignItems: isSmall ? "flex-start" : "center",
-                  gap: isSmall ? 6 : 24,
-                  paddingVertical: isSmall ? 8 : 10,
+                  flexDirection: isStacked ? "column" : "row",
+                  alignItems: isStacked ? "flex-start" : "center",
+                  gap: isStacked ? 6 : 20,
+                  paddingVertical: isStacked ? 8 : 10,
                   borderBottomWidth: isLast ? 0 : 1,
-                  borderBottomColor: "#e2e8f0",
+                  borderBottomColor: JH.colors.border,
                 }}
               >
                 <Text
                   style={{
-                    fontWeight: "700",
+                    fontWeight: "600",
                     fontSize: fs,
-                    color: "#2563eb",
-                    minWidth: isSmall ? undefined : 110,
+                    color: JH.colors.primary,
+                    minWidth: isStacked ? undefined : 100,
                   }}
                 >
                   {key}
                 </Text>
-                <View style={{ flexDirection: "row", gap: isSmall ? 16 : 28, flexWrap: "wrap" }}>
+                <View style={{ flexDirection: "row", gap: isStacked ? 14 : 24, flexWrap: "wrap" }}>
                   {[
                     { label: "SUM", value: r.sum },
                     { label: "AVG", value: r.avg },
                     { label: "COUNT", value: r.count },
                   ].map(({ label, value }) => (
-                    <Text key={label} style={{ fontSize: fs, color: "#475569" }}>
-                      <Text style={{ color: "#94a3b8", fontWeight: "600" }}>{label} </Text>
-                      <Text style={{ fontWeight: "700", color: "#1e293b" }}>{value}</Text>
+                    <Text key={label} style={{ fontSize: fs, color: JH.colors.textSecondary }}>
+                      <Text style={{ color: JH.colors.placeholder, fontWeight: "600" }}>{label} </Text>
+                      <Text style={{ fontWeight: "600", color: JH.colors.text }}>{value}</Text>
                     </Text>
                   ))}
                 </View>

@@ -1,5 +1,15 @@
 import { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Alert, useWindowDimensions } from "react-native";
+import {
+  JH,
+  jhBtnText,
+  jhControlCard,
+  jhInput,
+  jhPrimaryBtn,
+  jhTitle,
+  jhToggle,
+  jhToggleText,
+} from "./theme";
 
 type OrderDirection = "ASC" | "DESC";
 
@@ -7,15 +17,17 @@ interface OrderBoxProps<T extends Record<string, any>> {
   availableKeys: (keyof T)[];
   data: T[];
   onOrdered: (newData: T[]) => void;
+  compact?: boolean;
 }
 
 export function OrderControl<T extends Record<string, any>>({
   availableKeys,
   data,
   onOrdered,
+  compact = false,
 }: OrderBoxProps<T>) {
   const { width } = useWindowDimensions();
-  const isSmall = width < 768;
+  const isStacked = width < 768 || compact;
 
   const [orderKey, setOrderKey] = useState<string>("");
   const [orderDirection, setOrderDirection] = useState<OrderDirection>("ASC");
@@ -47,115 +59,54 @@ export function OrderControl<T extends Record<string, any>>({
     onOrdered(ordered);
   };
 
-  const fs = isSmall ? 12 : 13;
+  const fs = isStacked ? 12 : 13;
 
   const dirBtn = (dir: OrderDirection, label: string) => {
     const active = orderDirection === dir;
     return (
       <TouchableOpacity
         onPress={() => setOrderDirection(dir)}
-        style={{
-          flex: isSmall ? 1 : undefined,
-          paddingVertical: isSmall ? 10 : 10,
-          paddingHorizontal: isSmall ? 0 : 18,
-          borderRadius: 12,
-          backgroundColor: active ? "#059669" : "#f1f5f9",
-          borderWidth: 0,
-          alignItems: "center",
-        }}
+        style={{ flex: isStacked ? 1 : undefined, ...jhToggle(active, isStacked) }}
       >
-        <Text style={{ color: active ? "#fff" : "#64748b", fontSize: fs, fontWeight: "600" }}>
-          {label}
-        </Text>
+        <Text style={jhToggleText(active, fs)}>{label}</Text>
       </TouchableOpacity>
     );
   };
 
   return (
-    <View
-      style={{
-        borderWidth: 0,
-        borderRadius: 16,
-        backgroundColor: "#ffffff",
-        padding: isSmall ? 14 : 18,
-        marginBottom: isSmall ? 14 : 18,
-        shadowColor: "#64748b",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <Text style={{ fontSize: isSmall ? 14 : 15, fontWeight: "700", color: "#1e293b", marginBottom: isSmall ? 10 : 14, letterSpacing: -0.2 }}>
-        Sort
-      </Text>
+    <View style={jhControlCard(isStacked)}>
+      <Text style={[jhTitle(isStacked), { marginBottom: isStacked ? 10 : 12 }]}>Sort</Text>
 
-      {isSmall ? (
+      {isStacked ? (
         <View>
           <TextInput
             value={orderKey}
             onChangeText={setOrderKey}
             placeholder="Enter sort key"
-            placeholderTextColor="#94a3b8"
-            style={{
-              borderWidth: 0,
-              borderRadius: 12,
-              paddingVertical: 10,
-              paddingHorizontal: 14,
-              fontSize: fs,
-              backgroundColor: "#f1f5f9",
-              color: "#334155",
-              marginBottom: 10,
-            }}
+            placeholderTextColor={JH.colors.placeholder}
+            style={{ ...jhInput(isStacked), marginBottom: 10 }}
           />
           <View style={{ flexDirection: "row", gap: 8 }}>
             {dirBtn("ASC", "↑ ASC")}
             {dirBtn("DESC", "↓ DESC")}
-            <TouchableOpacity
-              onPress={handleConfirm}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                borderRadius: 12,
-                backgroundColor: "#2563eb",
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>Sort</Text>
+            <TouchableOpacity onPress={handleConfirm} style={{ flex: 1, ...jhPrimaryBtn(isStacked) }}>
+              <Text style={{ ...jhBtnText(), fontSize: fs }}>Sort</Text>
             </TouchableOpacity>
           </View>
         </View>
       ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <TextInput
             value={orderKey}
             onChangeText={setOrderKey}
             placeholder="Enter sort key"
-            placeholderTextColor="#94a3b8"
-            style={{
-              flex: 1,
-              maxWidth: 200,
-              borderWidth: 0,
-              borderRadius: 12,
-              paddingVertical: 10,
-              paddingHorizontal: 14,
-              fontSize: fs,
-              backgroundColor: "#f1f5f9",
-              color: "#334155",
-            }}
+            placeholderTextColor={JH.colors.placeholder}
+            style={{ flex: 1, minWidth: 140, maxWidth: 200, ...jhInput(isStacked) }}
           />
           {dirBtn("ASC", "↑ ASC")}
           {dirBtn("DESC", "↓ DESC")}
-          <TouchableOpacity
-            onPress={handleConfirm}
-            style={{
-              paddingVertical: 10,
-              paddingHorizontal: 24,
-              borderRadius: 12,
-              backgroundColor: "#2563eb",
-            }}
-          >
-            <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>Sort</Text>
+          <TouchableOpacity onPress={handleConfirm} style={jhPrimaryBtn(isStacked)}>
+            <Text style={{ ...jhBtnText(), fontSize: fs }}>Sort</Text>
           </TouchableOpacity>
         </View>
       )}

@@ -1,17 +1,27 @@
 import { useState } from "react";
 import { View, Text, TextInput, TouchableOpacity, Alert, useWindowDimensions } from "react-native";
+import {
+  JH,
+  jhBtnText,
+  jhControlCard,
+  jhInput,
+  jhPrimaryBtn,
+  jhTitle,
+} from "./theme";
 
 interface SliceControlProps {
   data: any;
   onSliced: (newData: any) => void;
+  compact?: boolean;
 }
 
 export function SliceControl({
   data,
   onSliced,
+  compact = false,
 }: SliceControlProps) {
   const { width } = useWindowDimensions();
-  const isSmall = width < 768;
+  const isStacked = width < 768 || compact;
 
   const [sliceCount, setSliceCount] = useState<string>("");
 
@@ -27,88 +37,40 @@ export function SliceControl({
     onSliced(sliced);
   };
 
-  const fs = isSmall ? 12 : 13;
+  const fs = isStacked ? 12 : 13;
 
   return (
-    <View
-      style={{
-        borderWidth: 0,
-        borderRadius: 16,
-        backgroundColor: "#ffffff",
-        padding: isSmall ? 14 : 18,
-        marginBottom: isSmall ? 14 : 18,
-        shadowColor: "#64748b",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <Text style={{ fontSize: isSmall ? 14 : 15, fontWeight: "700", color: "#1e293b", marginBottom: isSmall ? 10 : 14, letterSpacing: -0.2 }}>
+    <View style={jhControlCard(isStacked)}>
+      <Text style={[jhTitle(isStacked), { marginBottom: isStacked ? 10 : 12 }]}>
         Slice Array (Total length: {data.length})
       </Text>
 
-      {isSmall ? (
+      {isStacked ? (
         <View>
           <TextInput
             value={sliceCount}
             onChangeText={setSliceCount}
             placeholder="Keep first N items"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={JH.colors.placeholder}
             keyboardType="numeric"
-            style={{
-              borderWidth: 0,
-              borderRadius: 12,
-              paddingVertical: 10,
-              paddingHorizontal: 14,
-              fontSize: fs,
-              backgroundColor: "#f1f5f9",
-              color: "#334155",
-              marginBottom: 10,
-            }}
+            style={{ ...jhInput(isStacked), marginBottom: 10 }}
           />
-          <TouchableOpacity
-            onPress={handleConfirm}
-            style={{
-              paddingVertical: 10,
-              borderRadius: 12,
-              backgroundColor: "#2563eb",
-              alignItems: "center",
-            }}
-          >
-            <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>Slice</Text>
+          <TouchableOpacity onPress={handleConfirm} style={jhPrimaryBtn(isStacked)}>
+            <Text style={{ ...jhBtnText(), fontSize: fs }}>Slice</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           <TextInput
             value={sliceCount}
             onChangeText={setSliceCount}
             placeholder="Keep first N items"
-            placeholderTextColor="#94a3b8"
+            placeholderTextColor={JH.colors.placeholder}
             keyboardType="numeric"
-            style={{
-              flex: 1,
-              maxWidth: 200,
-              borderWidth: 0,
-              borderRadius: 12,
-              paddingVertical: 10,
-              paddingHorizontal: 14,
-              fontSize: fs,
-              backgroundColor: "#f1f5f9",
-              color: "#334155",
-            }}
+            style={{ flex: 1, minWidth: 140, maxWidth: 200, ...jhInput(isStacked) }}
           />
-          <TouchableOpacity
-            onPress={handleConfirm}
-            style={{
-              paddingVertical: 10,
-              paddingHorizontal: 24,
-              borderRadius: 12,
-              backgroundColor: "#2563eb",
-            }}
-          >
-            <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>Slice</Text>
+          <TouchableOpacity onPress={handleConfirm} style={jhPrimaryBtn(isStacked)}>
+            <Text style={{ ...jhBtnText(), fontSize: fs }}>Slice</Text>
           </TouchableOpacity>
         </View>
       )}

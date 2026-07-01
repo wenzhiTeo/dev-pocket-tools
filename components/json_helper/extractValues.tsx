@@ -8,6 +8,19 @@ import {
   ScrollView,
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import {
+  JH,
+  jhBtnText,
+  jhCard,
+  jhHint,
+  jhInput,
+  jhMutedBox,
+  jhPill,
+  jhPillText,
+  jhPrimaryBtn,
+  jhSecondaryBtn,
+  jhSecondaryBtnText,
+} from "./theme";
 
 interface ExtractValuesProps {
   /** Optional: called with the extracted array when user clicks Extract */
@@ -130,47 +143,15 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
   const fs = isSmall ? 12 : 13;
 
   return (
-    <View
-      style={{
-        borderWidth: 0,
-        borderRadius: 16,
-        backgroundColor: "#ffffff",
-        padding: isSmall ? 14 : 18,
-        marginBottom: isSmall ? 14 : 18,
-        shadowColor: "#64748b",
-        shadowOffset: { width: 0, height: 3 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 2,
-      }}
-    >
-      <Text
-        style={{
-          fontSize: isSmall ? 14 : 15,
-          fontWeight: "700",
-          color: "#1e293b",
-          marginBottom: isSmall ? 10 : 14,
-          letterSpacing: -0.2,
-        }}
-      >
-        Extract Values
-      </Text>
-
-      {/* Input area */}
+    <View style={jhCard(isSmall)}>
       <TextInput
         value={rawInput}
         onChangeText={setRawInput}
         placeholder={'Paste array of objects, e.g.\n[{ name: "ja" }, { name: "zh" }]'}
-        placeholderTextColor="#94a3b8"
+        placeholderTextColor={JH.colors.placeholder}
         multiline
         style={{
-          borderWidth: 0,
-          borderRadius: 12,
-          paddingVertical: isSmall ? 10 : 12,
-          paddingHorizontal: isSmall ? 12 : 14,
-          fontSize: fs,
-          backgroundColor: "#f1f5f9",
-          color: "#334155",
+          ...jhInput(isSmall),
           minHeight: isSmall ? 90 : 110,
           textAlignVertical: "top",
           fontFamily: "monospace",
@@ -178,54 +159,26 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
         }}
       />
 
-      {/* Parse + Clear buttons */}
-      <View
-        style={{
-          flexDirection: "row",
-          gap: 10,
-          marginBottom: isSmall ? 10 : 12,
-        }}
-      >
-        <TouchableOpacity
-          onPress={handleParse}
-          style={{
-            paddingVertical: isSmall ? 9 : 10,
-            paddingHorizontal: isSmall ? 20 : 24,
-            borderRadius: 12,
-            backgroundColor: "#7c3aed",
-          }}
-        >
-          <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>
-            Parse
-          </Text>
+      <View style={{ flexDirection: "row", gap: 10, marginBottom: isSmall ? 10 : 12 }}>
+        <TouchableOpacity onPress={handleParse} style={jhPrimaryBtn(isSmall)}>
+          <Text style={{ ...jhBtnText(), fontSize: fs }}>Parse</Text>
         </TouchableOpacity>
-        <TouchableOpacity
-          onPress={handleClear}
-          style={{
-            paddingVertical: isSmall ? 9 : 10,
-            paddingHorizontal: isSmall ? 20 : 24,
-            borderRadius: 12,
-            backgroundColor: "#f1f5f9",
-            borderWidth: 0,
-          }}
-        >
-          <Text style={{ color: "#64748b", fontSize: fs, fontWeight: "600" }}>
-            Clear
-          </Text>
+        <TouchableOpacity onPress={handleClear} style={jhSecondaryBtn(isSmall)}>
+          <Text style={jhSecondaryBtnText(fs)}>Clear</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Parse error */}
       {parseError ? (
         <Text
           style={{
             fontSize: fs,
-            color: "#dc2626",
+            color: JH.colors.danger,
             marginBottom: isSmall ? 10 : 12,
             padding: 12,
-            backgroundColor: "#fef2f2",
+            backgroundColor: JH.colors.dangerBg,
             borderRadius: 10,
-            borderWidth: 0,
+            borderWidth: 1,
+            borderColor: JH.colors.dangerBorder,
             fontWeight: "500",
           }}
         >
@@ -233,35 +186,13 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
         </Text>
       ) : null}
 
-      {/* Field selection */}
       {parsedData && availableKeys.length > 0 ? (
-        <View
-          style={{
-            backgroundColor: "#f8fafc",
-            borderRadius: 14,
-            padding: isSmall ? 12 : 16,
-            borderWidth: 0,
-            marginBottom: isSmall ? 10 : 12,
-          }}
-        >
-          <Text
-            style={{
-              fontSize: fs,
-              color: "#64748b",
-              fontWeight: "600",
-              marginBottom: isSmall ? 8 : 10,
-            }}
-          >
+        <View style={{ ...jhMutedBox(isSmall), marginBottom: isSmall ? 10 : 12 }}>
+          <Text style={[jhHint(), { fontWeight: "600", marginBottom: isSmall ? 8 : 10 }]}>
             Select a field ({parsedData.length} objects found)
           </Text>
 
-          <View
-            style={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: isSmall ? 8 : 10,
-            }}
-          >
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: isSmall ? 8 : 10 }}>
             {availableKeys.map((key) => {
               const isSelected = selectedKey === key;
               return (
@@ -272,29 +203,14 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
                     setResult("");
                     setCopied(false);
                   }}
-                  style={{
-                    paddingVertical: isSmall ? 8 : 9,
-                    paddingHorizontal: isSmall ? 14 : 18,
-                    borderRadius: 12,
-                    backgroundColor: isSelected ? "#2563eb" : "#f1f5f9",
-                    borderWidth: 0,
-                  }}
+                  style={jhPill(isSelected, isSmall)}
                 >
-                  <Text
-                    style={{
-                      color: isSelected ? "#fff" : "#64748b",
-                      fontSize: fs,
-                      fontWeight: "600",
-                    }}
-                  >
-                    {key}
-                  </Text>
+                  <Text style={jhPillText(isSelected, isSmall)}>{key}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {/* Extract button */}
           {selectedKey ? (
             <View
               style={{
@@ -302,41 +218,30 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
                 alignItems: "center",
                 gap: 12,
                 marginTop: isSmall ? 12 : 14,
+                flexWrap: "wrap",
               }}
             >
-              <TouchableOpacity
-                onPress={handleExtract}
-                style={{
-                  paddingVertical: isSmall ? 9 : 10,
-                  paddingHorizontal: isSmall ? 20 : 24,
-                  borderRadius: 12,
-                  backgroundColor: "#059669",
-                }}
-              >
-                <Text
-                  style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}
-                >
+              <TouchableOpacity onPress={handleExtract} style={jhPrimaryBtn(isSmall)}>
+                <Text style={{ ...jhBtnText(), fontSize: fs }}>
                   Extract &quot;{selectedKey}&quot;
                 </Text>
               </TouchableOpacity>
               {keyTypeHint ? (
-                <Text style={{ fontSize: fs, color: "#64748b", fontWeight: "500" }}>
-                  type: {keyTypeHint}
-                </Text>
+                <Text style={{ ...jhHint(), fontSize: fs }}>type: {keyTypeHint}</Text>
               ) : null}
             </View>
           ) : null}
         </View>
       ) : null}
 
-      {/* Result */}
       {result ? (
         <View
           style={{
-            backgroundColor: "#ecfdf5",
-            borderRadius: 14,
+            backgroundColor: JH.colors.primarySoft,
+            borderRadius: 12,
             padding: isSmall ? 12 : 16,
-            borderWidth: 0,
+            borderWidth: 1,
+            borderColor: JH.colors.border,
           }}
         >
           <View
@@ -347,28 +252,22 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
               marginBottom: isSmall ? 8 : 10,
             }}
           >
-            <Text
-              style={{
-                fontSize: fs,
-                fontWeight: "700",
-                color: "#059669",
-              }}
-            >
+            <Text style={{ fontSize: fs, fontWeight: "600", color: JH.colors.primary }}>
               Result
             </Text>
             <TouchableOpacity
               onPress={handleCopy}
               style={{
+                ...jhSecondaryBtn(isSmall),
                 paddingVertical: isSmall ? 6 : 7,
                 paddingHorizontal: isSmall ? 12 : 16,
-                borderRadius: 10,
-                backgroundColor: copied ? "#059669" : "#ffffff",
-                borderWidth: 0,
+                backgroundColor: copied ? JH.colors.primary : JH.colors.surface,
+                borderColor: copied ? JH.colors.primary : JH.colors.border,
               }}
             >
               <Text
                 style={{
-                  color: copied ? "#fff" : "#059669",
+                  color: copied ? "#fff" : JH.colors.primary,
                   fontSize: isSmall ? 11 : 12,
                   fontWeight: "600",
                 }}
@@ -382,7 +281,7 @@ export function ExtractValues({ onExtracted }: ExtractValuesProps) {
               selectable
               style={{
                 fontSize: fs,
-                color: "#334155",
+                color: JH.colors.textSecondary,
                 fontFamily: "monospace",
               }}
             >

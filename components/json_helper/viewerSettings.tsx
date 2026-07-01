@@ -6,6 +6,22 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import {
+  JH,
+  jhBtnText,
+  jhCard,
+  jhHint,
+  jhInput,
+  jhMutedBox,
+  jhPill,
+  jhPillText,
+  jhPrimaryBtn,
+  jhSecondaryBtn,
+  jhSecondaryBtnText,
+  jhTitle,
+  jhToggle,
+  jhToggleText,
+} from "./theme";
 
 export interface ViewerSettingsValues {
   quotesOnKeys: boolean;
@@ -106,50 +122,29 @@ export function ViewerSettings({ onChange }: Props) {
   const fs = isSmall ? 12 : 13;
 
   return (
-    <View style={{ marginBottom: isSmall ? 12 : 18 }}>
+    <View style={{ marginBottom: isSmall ? 10 : 12 }}>
       <TouchableOpacity
         onPress={() => setExpanded((v) => !v)}
         style={{
           flexDirection: "row",
           alignItems: "center",
-          paddingVertical: 8,
-          gap: 8,
+          paddingVertical: 6,
+          gap: 6,
         }}
       >
-        <Text
-          style={{
-            fontSize: isSmall ? 14 : 16,
-            fontWeight: "700",
-            color: "#1e293b",
-            letterSpacing: -0.2,
-          }}
-        >
+        <Text style={[jhTitle(isSmall), { color: JH.colors.textMuted }]}>
           {expanded ? "▾" : "▸"} Viewer Settings
         </Text>
       </TouchableOpacity>
 
       {!expanded ? null : (
-        <View
-          style={{
-            borderWidth: 0,
-            borderRadius: 16,
-            padding: isSmall ? 14 : 18,
-            backgroundColor: "#ffffff",
-            marginTop: 8,
-            shadowColor: "#64748b",
-            shadowOffset: { width: 0, height: 3 },
-            shadowOpacity: 0.06,
-            shadowRadius: 8,
-            elevation: 2,
-          }}
-        >
-          {/* Boolean toggles */}
+        <View style={{ ...jhCard(isSmall), marginTop: 8, padding: isSmall ? 14 : 16 }}>
           <View
             style={{
               flexDirection: "row",
               flexWrap: "wrap",
               gap: isSmall ? 8 : 10,
-              marginBottom: isSmall ? 14 : 18,
+              marginBottom: isSmall ? 14 : 16,
             }}
           >
             {toggleItems.map(({ key, label }) => {
@@ -158,45 +153,16 @@ export function ViewerSettings({ onChange }: Props) {
                 <TouchableOpacity
                   key={key}
                   onPress={() => update({ [key]: !active })}
-                  style={{
-                    paddingVertical: isSmall ? 8 : 9,
-                    paddingHorizontal: isSmall ? 14 : 18,
-                    borderRadius: 12,
-                    backgroundColor: active ? "#059669" : "#f1f5f9",
-                    borderWidth: 0,
-                  }}
+                  style={jhToggle(active, isSmall)}
                 >
-                  <Text
-                    style={{
-                      color: active ? "#fff" : "#64748b",
-                      fontSize: fs,
-                      fontWeight: "600",
-                    }}
-                  >
-                    {label}
-                  </Text>
+                  <Text style={jhToggleText(active, fs)}>{label}</Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {/* Number inputs */}
-          <View
-            style={{
-              borderWidth: 0,
-              borderRadius: 14,
-              padding: isSmall ? 12 : 16,
-              backgroundColor: "#f8fafc",
-            }}
-          >
-            <Text
-              style={{
-                fontSize: fs,
-                color: "#64748b",
-                marginBottom: isSmall ? 10 : 12,
-                fontWeight: "600",
-              }}
-            >
+          <View style={jhMutedBox(isSmall)}>
+            <Text style={[jhHint(), { marginBottom: isSmall ? 10 : 12 }]}>
               Changes below take effect on Apply
             </Text>
             <View
@@ -221,7 +187,7 @@ export function ViewerSettings({ onChange }: Props) {
                     <Text
                       style={{
                         fontSize: fs,
-                        color: "#475569",
+                        color: JH.colors.textSecondary,
                         minWidth: isSmall ? 140 : 160,
                         fontWeight: "500",
                       }}
@@ -231,21 +197,12 @@ export function ViewerSettings({ onChange }: Props) {
                     <TextInput
                       value={draft[draftKey]}
                       placeholder={placeholder}
-                      placeholderTextColor="#94a3b8"
+                      placeholderTextColor={JH.colors.placeholder}
                       keyboardType="numeric"
                       onChangeText={(text) =>
                         setDraft((prev) => ({ ...prev, [draftKey]: text }))
                       }
-                      style={{
-                        borderWidth: 0,
-                        borderRadius: 10,
-                        paddingVertical: 8,
-                        paddingHorizontal: 12,
-                        fontSize: fs,
-                        width: isSmall ? 80 : 100,
-                        backgroundColor: "#ffffff",
-                        color: "#334155",
-                      }}
+                      style={{ ...jhInput(isSmall), width: isSmall ? 80 : 100 }}
                     />
                   </View>
                 );
@@ -254,22 +211,12 @@ export function ViewerSettings({ onChange }: Props) {
 
             <TouchableOpacity
               onPress={applyNumberSettings}
-              style={{
-                alignSelf: "flex-end",
-                marginTop: isSmall ? 12 : 14,
-                paddingVertical: isSmall ? 8 : 9,
-                paddingHorizontal: isSmall ? 20 : 24,
-                borderRadius: 12,
-                backgroundColor: "#2563eb",
-              }}
+              style={{ alignSelf: "flex-end", marginTop: isSmall ? 12 : 14, ...jhPrimaryBtn(isSmall) }}
             >
-              <Text style={{ color: "#fff", fontSize: fs, fontWeight: "600" }}>
-                Apply
-              </Text>
+              <Text style={{ ...jhBtnText(), fontSize: fs }}>Apply</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Reset */}
           <TouchableOpacity
             onPress={() => {
               setSettings(DEFAULT_SETTINGS);
@@ -280,19 +227,9 @@ export function ViewerSettings({ onChange }: Props) {
               });
               onChange(DEFAULT_SETTINGS);
             }}
-            style={{
-              alignSelf: "flex-start",
-              marginTop: isSmall ? 14 : 16,
-              paddingVertical: isSmall ? 8 : 9,
-              paddingHorizontal: isSmall ? 16 : 20,
-              borderRadius: 12,
-              backgroundColor: "#f1f5f9",
-              borderWidth: 0,
-            }}
+            style={{ alignSelf: "flex-start", marginTop: isSmall ? 14 : 16, ...jhSecondaryBtn(isSmall) }}
           >
-            <Text style={{ color: "#64748b", fontSize: fs, fontWeight: "600" }}>
-              ↺ Reset Defaults
-            </Text>
+            <Text style={jhSecondaryBtnText(fs)}>↺ Reset Defaults</Text>
           </TouchableOpacity>
         </View>
       )}

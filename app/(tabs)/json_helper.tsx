@@ -23,8 +23,18 @@ import { ViewerSettings, ViewerSettingsValues, DEFAULT_SETTINGS } from "@/compon
 import { SumControl } from "@/components/json_helper/sumControl";
 import { ExtractValues } from "@/components/json_helper/extractValues";
 import { SliceControl } from "@/components/json_helper/sliceControl";
+import { ArrayMaxLenControl } from "@/components/json_helper/arrayMaxLenControl";
+import { JH } from "@/components/json_helper/theme";
 
 const LazyReactJsonView = lazy(() => import("react-json-view-custom"));
+
+const PAGE_MAX_WIDTH = 1200;
+/** PC: shared initial size for Source JSON & Extracted Preview panes */
+const VIEWER_PANE_HEIGHT_PC = 300;
+const VIEWER_PANE_MIN_HEIGHT_PC = 240;
+const VIEWER_BODY_HEIGHT_PC = 200;
+/** Mobile: same initial height for both stacked panes */
+const VIEWER_PANE_HEIGHT_MOBILE = 260;
 
 function useDebouncedCallback<T extends (...args: any[]) => void>(
   cb: T,
@@ -47,7 +57,7 @@ type Props = {
 export const JsonViewer = ({ data, viewerSettings, wrapperStyle, ...otherProps }: Props) => {
   if (Platform.OS === "web") {
     return (
-      <Suspense fallback={<div>Loading JSON...</div>}>
+      <Suspense fallback={<div style={webStyles.loading}>Loading JSON...</div>}>
         <div style={{ ...webStyles.viewerWrapper, ...wrapperStyle }}>
           <LazyReactJsonView
             src={data}
@@ -61,6 +71,42 @@ export const JsonViewer = ({ data, viewerSettings, wrapperStyle, ...otherProps }
   }
   return null;
 };
+
+function PaneHeader({
+  label,
+  hint,
+  isSmall,
+  onFullscreen,
+}: {
+  label: string;
+  hint?: string;
+  isSmall: boolean;
+  onFullscreen?: () => void;
+}) {
+  return (
+    <View style={styles.paneHeader}>
+      <View style={styles.paneHeaderMain}>
+        <Text style={[styles.paneTitle, isSmall && styles.paneTitleSmall]}>{label}</Text>
+        {hint ? (
+          <Text style={[styles.paneHint, isSmall && styles.paneHintSmall]}>{hint}</Text>
+        ) : null}
+      </View>
+      {Platform.OS === "web" && onFullscreen ? (
+        <TouchableOpacity
+          onPress={onFullscreen}
+          style={[styles.fullscreenBtn, isSmall && styles.fullscreenBtnSmall]}
+          accessibilityLabel={`Fullscreen ${label}`}
+        >
+          <Text style={[styles.fullscreenBtnText, isSmall && styles.fullscreenBtnTextSmall]}>
+            ⛶
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
+
+type FullscreenPane = "source" | "preview" | null;
 
 export default function JsonHelper() {
   const { width } = useWindowDimensions();
@@ -80,6 +126,54 @@ export default function JsonHelper() {
   const [availableKeys, setAvailableKeys] = useState<string[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [viewerSettings, setViewerSettings] = useState<Partial<ViewerSettingsValues>>(DEFAULT_SETTINGS);
+  const [fullscreenPane, setFullscreenPane] = useState<FullscreenPane>(null);
+  const [transformExpanded, setTransformExpanded] = useState(true);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || !fullscreenPane) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFullscreenPane(null);
+    };
+
+    const html = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+    const prev = {
+      bodyOverflow: body.style.overflow,
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyWidth: body.style.width,
+      htmlOverflow: html.style.overflow,
+    };
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.top = `-${scrollY}px`;
+    body.style.width = "100%";
+
+    window.addEventListener("keydown", onKeyDown);
+
+    const blockBackgroundWheel = (e: WheelEvent) => {
+      const panel = document.getElementById("json-helper-fullscreen-panel");
+      if (panel?.contains(e.target as Node)) return;
+      e.preventDefault();
+    };
+    window.addEventListener("wheel", blockBackgroundWheel, { passive: false });
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("wheel", blockBackgroundWheel);
+      html.style.overflow = prev.htmlOverflow;
+      body.style.overflow = prev.bodyOverflow;
+      body.style.position = prev.bodyPosition;
+      body.style.top = prev.bodyTop;
+      body.style.width = prev.bodyWidth;
+      window.scrollTo(0, scrollY);
+    };
+  }, [fullscreenPane]);
+
   const toggleKey = (key: string) => {
     setSelectedKeys((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
@@ -90,7 +184,6 @@ export default function JsonHelper() {
     (arrOfObjects: Record<string, any>[], selectedKeys: string[]) => {
       if (!Array.isArray(arrOfObjects)) return null;
       if (!selectedKeys || selectedKeys.length === 0) {
-        // return original shallow-cloned array to avoid mutation
         return arrOfObjects.map((o) => ({ ...o }));
       }
       return arrOfObjects.map((obj) => {
@@ -120,7 +213,7 @@ export default function JsonHelper() {
       setError("");
     } catch (e: any) {
       setJsonData(null);
-      setError("❌ Invalid JSON: " + (e.message || "parse error"));
+      setError("Invalid JSON: " + (e.message || "parse error"));
     }
   }, 350);
 
@@ -145,13 +238,9 @@ export default function JsonHelper() {
     // - Use setTimeout(…, 0) to schedule our state update for the next event loop.
     // - This ensures JsonViewer completes its internal setState first, then the
     //   parent re-render happens safely afterwards.
-    //
-    // This pattern is common when both parent and child components call setState
-    // in the same interaction.
 
     setTimeout(() => {
       try {
-        // Safely clone the clicked node to avoid accidental mutations
         const cloned =
           typeof structuredClone === "function"
             ? structuredClone(src)
@@ -161,11 +250,9 @@ export default function JsonHelper() {
           !Array.isArray(cloned) && typeof cloned === "object";
 
         if (checkIsArrayOfObjects(cloned) || checkIsObjects) {
-          // array of objects logic
           const sampleObj = checkIsObjects ? cloned : cloned[0];
 
           const keys = Object.keys(sampleObj || {});
-          // only keep up to 3 and filter falsy
           const defaultSelection = keys.slice(0, 3);
           setAvailableKeys(keys);
           setSelectedKeys(defaultSelection);
@@ -177,7 +264,6 @@ export default function JsonHelper() {
 
           setFirstExtractContent(JSON.parse(JSON.stringify(arrOfObjs)));
         } else {
-          // common logic
           setFirstExtractContent(cloned);
           setAvailableKeys([]);
           setSelectedKeys([]);
@@ -202,288 +288,717 @@ export default function JsonHelper() {
   const commonStyleSheet =
     Platform.OS === "web" ? GlobalWebStyles : GlobalStyles;
 
-  // 手机端使用更小的 padding
-  const containerStyle = isSmallScreen 
-    ? [commonStyleSheet.container, { padding: 12 }] 
-    : commonStyleSheet.container;
+  const extractData = secondExtractContent
+    ? secondExtractContent
+    : firstExtractContent;
 
-  return (
-    <ScrollView style={containerStyle}>
-      <Text style={[commonStyleSheet.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>Json Helper</Text>
-      <TextInput
-        style={[styles.input, isSmallScreen && styles.inputSmall]}
-        placeholder="Paste JSON here"
-        value={raw}
-        onChangeText={handleChange}
-        multiline
-      />
+  const pageBg = { backgroundColor: JH.colors.page };
+  const containerStyle = isSmallScreen
+    ? [commonStyleSheet.container, pageBg, { padding: 12 }]
+    : [commonStyleSheet.container, pageBg, styles.pageContainer];
 
-      <Text style={[commonStyleSheet.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>Formatted Result</Text>
-      <ViewerSettings onChange={setViewerSettings} />
-      <div style={isSmallScreen ? styles.resultContainerSmall : styles.resultContainer}>
-        {error ? (
-          <div style={styles.errorText}>{error}</div>
-        ) : (
-          <div style={isSmallScreen ? styles.leftPaneSmall : styles.leftPane}>
-            <JsonViewer
-              data={jsonData}
-              viewerSettings={viewerSettings}
-              onToggleCollapsed={(props) => {
-                try {
-                  handleClickContent(props.src);
-                } catch (e) {
-                  console.error("handleClickContent error", e);
-                }
-                return true; // 一定要返回 true
-              }}
-            />
-          </div>
-        )}
-
-        <div style={isSmallScreen ? styles.rightPaneSmall : styles.rightPane}>
-          <View style={{ ...styles.subPane, marginBottom: isSmallScreen ? 14 : 18 }}>
-            <Text style={{ fontSize: isSmallScreen ? 14 : 15, fontWeight: "700", color: "#1e293b", marginBottom: isSmallScreen ? 10 : 14, letterSpacing: -0.2 }}>
-              Choose Keys
+  const fullscreenModal =
+    Platform.OS === "web" && fullscreenPane ? (
+      <div
+        style={divStyles.fullscreenOverlay}
+        onClick={() => setFullscreenPane(null)}
+        onWheel={(e) => {
+          if (e.target === e.currentTarget) e.preventDefault();
+        }}
+      >
+        <div
+          id="json-helper-fullscreen-panel"
+          style={divStyles.fullscreenPanel}
+          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-label={
+            fullscreenPane === "source"
+              ? "Source JSON fullscreen"
+              : "Extracted Preview fullscreen"
+          }
+        >
+          <View style={styles.fullscreenHeader}>
+            <Text style={[styles.paneTitle, isSmallScreen && styles.paneTitleSmall]}>
+              {fullscreenPane === "source" ? "Source JSON" : "Extracted Preview"}
             </Text>
-
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: isSmallScreen ? 8 : 10 }}>
-              {availableKeys.map((key) => {
-                const isSelected = selectedKeys.includes(key);
-                return (
-                  <TouchableOpacity
-                    key={key}
-                    onPress={() => toggleKey(key)}
-                    style={{
-                      paddingVertical: isSmallScreen ? 8 : 9,
-                      paddingHorizontal: isSmallScreen ? 14 : 18,
-                      borderRadius: 12,
-                      backgroundColor: isSelected ? "#2563eb" : "#f1f5f9",
-                      borderWidth: 0,
-                    }}
-                  >
-                    <Text style={{ color: isSelected ? "#fff" : "#64748b", fontSize: isSmallScreen ? 12 : 13, fontWeight: "600" }}>
-                      {key}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            {selectedKeys.length > 0 && (
-              <Text style={{ fontSize: isSmallScreen ? 11 : 12, color: "#64748b", marginTop: isSmallScreen ? 10 : 12, fontWeight: "500" }}>
-                Selected: {selectedKeys.join(", ")}
-              </Text>
+            <TouchableOpacity
+              onPress={() => setFullscreenPane(null)}
+              style={styles.fullscreenExitBtn}
+            >
+              <Text style={styles.fullscreenExitText}>Exit ✕</Text>
+            </TouchableOpacity>
+          </View>
+          <div style={divStyles.fullscreenBody}>
+            {fullscreenPane === "source" ? (
+              <JsonViewer
+                data={jsonData}
+                viewerSettings={viewerSettings}
+                onToggleCollapsed={(props) => {
+                  try {
+                    handleClickContent(props.src);
+                  } catch (e) {
+                    console.error("handleClickContent error", e);
+                  }
+                  return true;
+                }}
+                wrapperStyle={webStyles.fullscreenViewerWrapper}
+              />
+            ) : (
+              <JsonViewer
+                data={extractData}
+                viewerSettings={viewerSettings}
+                wrapperStyle={webStyles.fullscreenViewerWrapper}
+              />
             )}
-          </View>
-
-          <OrderControl
-            availableKeys={availableKeys}
-            data={
-              secondExtractContent ? secondExtractContent : firstExtractContent
-            }
-            onOrdered={(newData) => setSecondExtractContent(newData)}
-          />
-
-          <SliceControl
-            data={
-              secondExtractContent ? secondExtractContent : firstExtractContent
-            }
-            onSliced={(newData) => setSecondExtractContent(newData)}
-          />
-
-          <SumControl
-            availableKeys={availableKeys}
-            data={
-              secondExtractContent ? secondExtractContent : firstExtractContent
-            }
-          />
-
-          <View
-            style={[
-              styles.subPane,
-              {
-                ...((Platform.OS === "web" ? { resize: "vertical" } : {}) as any),
-                overflow: "auto",
-                height: 450,
-                minHeight: 200,
-              },
-            ]}
-          >
-            <JsonViewer
-              data={
-                secondExtractContent ? secondExtractContent : firstExtractContent
-              }
-              viewerSettings={viewerSettings}
-              wrapperStyle={{ maxHeight: "none", height: "100%" }}
-            />
-          </View>
+          </div>
+          <Text style={styles.fullscreenHint}>Press Esc to exit</Text>
         </div>
       </div>
+    ) : null;
 
-      <Text style={[commonStyleSheet.sectionTitle, isSmallScreen && styles.sectionTitleSmall]}>Extract Values</Text>
-      <ExtractValues />
+  return (
+    <>
+    <ScrollView
+      style={containerStyle}
+      contentContainerStyle={styles.scrollContent}
+      scrollEnabled={!fullscreenPane}
+    >
+      <View style={[styles.pageInner, !isSmallScreen && styles.pageInnerDesktop]}>
+        <View style={styles.pageHeader}>
+          <Text style={[styles.pageTitle, isSmallScreen && styles.pageTitleSmall]}>
+            JSON Helper
+          </Text>
+          <Text style={[styles.pageSubtitle, isSmallScreen && styles.pageSubtitleSmall]}>
+            Paste, explore, and transform JSON — click any node in the tree to extract and process it.
+          </Text>
+        </View>
+
+        <View style={[styles.sectionCard, isSmallScreen && styles.sectionCardSmall]}>
+          <Text style={[styles.sectionLabel, isSmallScreen && styles.sectionLabelSmall]}>
+            INPUT
+          </Text>
+          <TextInput
+            style={[styles.input, isSmallScreen && styles.inputSmall]}
+            placeholder="Paste JSON here…"
+            placeholderTextColor={JH.colors.placeholder}
+            value={raw}
+            onChangeText={handleChange}
+            multiline
+          />
+        </View>
+
+        <View style={styles.sectionBlock}>
+          <Text style={[styles.sectionHeading, isSmallScreen && styles.sectionHeadingSmall]}>
+            Formatted Result
+          </Text>
+          <ViewerSettings onChange={setViewerSettings} />
+
+          <div style={isSmallScreen ? divStyles.workbenchSmall : divStyles.workbench}>
+            <div style={isSmallScreen ? divStyles.viewerRowSmall : divStyles.viewerRow}>
+              {error ? (
+                <div style={divStyles.errorText}>{error}</div>
+              ) : (
+                <div style={isSmallScreen ? divStyles.viewerPaneSmall : divStyles.viewerPane}>
+                  <PaneHeader
+                    label="Source JSON"
+                    hint="Click a node to extract"
+                    isSmall={isSmallScreen}
+                    onFullscreen={() => setFullscreenPane("source")}
+                  />
+                  <div style={isSmallScreen ? divStyles.viewerBodySmall : divStyles.viewerBody}>
+                    <JsonViewer
+                      data={jsonData}
+                      viewerSettings={viewerSettings}
+                      onToggleCollapsed={(props) => {
+                        try {
+                          handleClickContent(props.src);
+                        } catch (e) {
+                          console.error("handleClickContent error", e);
+                        }
+                        return true;
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {!error && (
+                <div style={isSmallScreen ? divStyles.viewerPaneSmall : divStyles.viewerPane}>
+                  <PaneHeader
+                    label="Extracted Preview"
+                    isSmall={isSmallScreen}
+                    onFullscreen={() => setFullscreenPane("preview")}
+                  />
+                  <div style={isSmallScreen ? divStyles.viewerBodySmall : divStyles.viewerBody}>
+                    <JsonViewer
+                      data={extractData}
+                      viewerSettings={viewerSettings}
+                      wrapperStyle={{ maxHeight: "none", height: "100%" }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div
+              style={
+                isSmallScreen
+                  ? divStyles.toolsPanelSmall
+                  : divStyles.toolsPanel
+              }
+            >
+              <TouchableOpacity
+                onPress={() => setTransformExpanded((v) => !v)}
+                style={styles.transformToggle}
+                activeOpacity={0.7}
+              >
+                <Text
+                  style={[
+                    styles.transformToggleText,
+                    isSmallScreen && styles.transformToggleTextSmall,
+                  ]}
+                >
+                  {transformExpanded ? "▾" : "▸"} Transform
+                </Text>
+              </TouchableOpacity>
+
+              {transformExpanded ? (
+                <div
+                  style={
+                    isSmallScreen
+                      ? divStyles.toolsPanelBodySmall
+                      : divStyles.toolsPanelBody
+                  }
+                >
+                  <View style={[styles.keysBlock, isSmallScreen && styles.keysBlockSmall]}>
+                    <Text style={[styles.blockTitle, isSmallScreen && styles.blockTitleSmall]}>
+                      Choose Keys
+                    </Text>
+
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: isSmallScreen ? 8 : 10 }}>
+                      {availableKeys.map((key) => {
+                        const isSelected = selectedKeys.includes(key);
+                        return (
+                          <TouchableOpacity
+                            key={key}
+                            onPress={() => toggleKey(key)}
+                            style={[
+                              styles.keyPill,
+                              isSmallScreen && styles.keyPillSmall,
+                              isSelected && styles.keyPillSelected,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.keyPillText,
+                                isSmallScreen && styles.keyPillTextSmall,
+                                isSelected && styles.keyPillTextSelected,
+                              ]}
+                            >
+                              {key}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+
+                    {selectedKeys.length > 0 && (
+                      <Text style={[styles.selectedHint, isSmallScreen && styles.selectedHintSmall]}>
+                        Selected: {selectedKeys.join(", ")}
+                      </Text>
+                    )}
+                  </View>
+
+                  <div style={isSmallScreen ? divStyles.toolsGridSmall : divStyles.toolsGrid}>
+                    <OrderControl
+                      availableKeys={availableKeys}
+                      data={extractData}
+                      onOrdered={(newData) => setSecondExtractContent(newData)}
+                    />
+                    <SliceControl
+                      data={extractData}
+                      onSliced={(newData) => setSecondExtractContent(newData)}
+                    />
+                    <ArrayMaxLenControl
+                      data={extractData}
+                      onTruncated={(newData) => setSecondExtractContent(newData)}
+                    />
+                    <SumControl
+                      availableKeys={availableKeys}
+                      data={extractData}
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </View>
+
+        <View style={styles.sectionBlock}>
+          <Text style={[styles.sectionHeading, isSmallScreen && styles.sectionHeadingSmall]}>
+            Extract Values
+          </Text>
+          <ExtractValues />
+        </View>
+      </View>
     </ScrollView>
+    {fullscreenModal}
+    </>
   );
 }
 
+const webBorder = Platform.OS === "web" ? ({ borderStyle: "solid" } as const) : {};
+
 const styles = StyleSheet.create({
-  resultContainer: {
-    display: "flex",
-    flexDirection: "row",
+  scrollContent: {
+    flexGrow: 1,
+  },
+  pageContainer: {
+    paddingHorizontal: 32,
+    paddingTop: 28,
+    paddingBottom: 48,
+  },
+  pageInner: {
     width: "100%",
-    marginTop: 16,
-    gap: 20,
   },
-  resultContainerSmall: {
-    display: "flex",
-    flexDirection: "column",
-    width: "100%",
-    marginTop: 12,
-    gap: 16,
-    boxSizing: "border-box" as const,
+  pageInnerDesktop: {
+    maxWidth: PAGE_MAX_WIDTH,
+    alignSelf: "center",
   },
-  leftPane: {
-    ...((Platform.OS === "web" ? { resize: "both" } : {}) as any),
-    minWidth: "30%",
-    maxWidth: "70%",
-    borderWidth: 0,
-    padding: 20,
-    borderRadius: 16,
-    minHeight: 520,
-    fontSize: 14,
-    backgroundColor: "#ffffff",
-    textAlignVertical: "top",
-    overflow: "scroll",
-    boxSizing: "border-box" as const,
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
+  pageHeader: {
+    marginBottom: 24,
   },
-  leftPaneSmall: {
-    width: "100%",
-    borderWidth: 0,
-    padding: 16,
-    borderRadius: 16,
-    minHeight: 280,
-    maxHeight: 420,
-    fontSize: 12,
-    backgroundColor: "#ffffff",
-    overflow: "scroll",
-    boxSizing: "border-box" as const,
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  rightPane: {
-    flex: 1,
-    borderWidth: 0,
-    borderRadius: 16,
-    minHeight: 520,
-    fontSize: 14,
-    backgroundColor: "#ffffff",
-    padding: 20,
-    textAlignVertical: "top",
-    overflow: "scroll",
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  rightPaneSmall: {
-    width: "100%",
-    borderWidth: 0,
-    borderRadius: 16,
-    minHeight: 320,
-    fontSize: 12,
-    backgroundColor: "#ffffff",
-    padding: 16,
-    overflow: "scroll",
-    boxSizing: "border-box" as const,
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  subPane: {
-    borderWidth: 0,
-    backgroundColor: "#f8fafc",
-    padding: 18,
-    borderRadius: 14,
-    shadowColor: "#94a3b8",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  sectionTitleSmall: {
-    fontSize: 17,
-    marginBottom: 10,
+  pageTitle: {
+    fontSize: 26,
     fontWeight: "700",
+    color: JH.colors.text,
+    letterSpacing: -0.5,
+    marginBottom: 6,
+  },
+  pageTitleSmall: {
+    fontSize: 22,
+    marginBottom: 4,
+  },
+  pageSubtitle: {
+    fontSize: 14,
+    lineHeight: 21,
+    color: JH.colors.textMuted,
+    maxWidth: 560,
+  },
+  pageSubtitleSmall: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  sectionBlock: {
+    marginTop: 8,
+  },
+  sectionHeading: {
+    fontSize: 17,
+    fontWeight: "600",
+    color: JH.colors.text,
+    letterSpacing: -0.3,
+    marginBottom: 12,
+    marginTop: 28,
+  },
+  sectionHeadingSmall: {
+    fontSize: 16,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  sectionCard: {
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.xl,
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    padding: 20,
+    ...webBorder,
+  },
+  sectionCardSmall: {
+    padding: 14,
+    borderRadius: JH.radius.lg,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: JH.colors.textMuted,
+    letterSpacing: 0.7,
+    marginBottom: 10,
+  },
+  sectionLabelSmall: {
+    fontSize: 10,
+    marginBottom: 8,
+  },
+  paneHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    marginBottom: 10,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: JH.colors.border,
+  },
+  paneHeaderMain: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 12,
+    minWidth: 0,
+  },
+  paneTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: JH.colors.text,
+  },
+  paneTitleSmall: {
+    fontSize: 13,
+  },
+  paneHint: {
+    fontSize: 12,
+    color: JH.colors.textMuted,
+    fontWeight: "500",
+  },
+  paneHintSmall: {
+    fontSize: 11,
+  },
+  fullscreenBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: JH.radius.md,
+    backgroundColor: JH.colors.surfaceInset,
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    ...webBorder,
+  },
+  fullscreenBtnSmall: {
+    paddingVertical: 5,
+    paddingHorizontal: 8,
+  },
+  fullscreenBtnText: {
+    fontSize: 15,
+    color: JH.colors.textSecondary,
+    lineHeight: 18,
+  },
+  fullscreenBtnTextSmall: {
+    fontSize: 14,
+  },
+  fullscreenHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: JH.colors.border,
+  },
+  fullscreenExitBtn: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: JH.radius.lg,
+    backgroundColor: JH.colors.surfaceInset,
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    ...webBorder,
+  },
+  fullscreenExitText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: JH.colors.textSecondary,
+  },
+  fullscreenHint: {
+    marginTop: 10,
+    fontSize: 11,
+    color: JH.colors.textMuted,
+    textAlign: "center",
+  },
+  keysBlock: {
+    backgroundColor: JH.colors.surfaceMuted,
+    borderRadius: JH.radius.lg,
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    padding: 14,
+    ...webBorder,
+  },
+  keysBlockSmall: {
+    padding: 12,
+  },
+  transformToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 2,
+    marginBottom: 0,
+  },
+  transformToggleText: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: JH.colors.text,
+    letterSpacing: -0.2,
+  },
+  transformToggleTextSmall: {
+    fontSize: 14,
+  },
+  blockTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: JH.colors.text,
+    marginBottom: 10,
+  },
+  blockTitleSmall: {
+    fontSize: 13,
+    marginBottom: 8,
+  },
+  keyPill: {
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    borderRadius: JH.radius.lg,
+    backgroundColor: JH.colors.surface,
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    ...webBorder,
+  },
+  keyPillSmall: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  keyPillSelected: {
+    backgroundColor: JH.colors.primary,
+    borderColor: JH.colors.primary,
+  },
+  keyPillText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: JH.colors.textSecondary,
+  },
+  keyPillTextSmall: {
+    fontSize: 12,
+  },
+  keyPillTextSelected: {
+    color: "#fff",
+  },
+  selectedHint: {
+    fontSize: 12,
+    color: JH.colors.textMuted,
+    marginTop: 10,
+    fontWeight: "500",
+  },
+  selectedHintSmall: {
+    fontSize: 11,
+    marginTop: 8,
   },
   input: {
-    borderWidth: 0,
-    padding: 18,
-    borderRadius: 16,
-    minHeight: 200,
-    fontSize: 14,
-    marginBottom: 16,
-    backgroundColor: "#ffffff",
-    color: "#334155",
+    borderWidth: 1,
+    borderColor: JH.colors.border,
+    padding: 14,
+    borderRadius: JH.radius.lg,
+    minHeight: 140,
+    fontSize: 13,
+    fontFamily: Platform.OS === "web" ? "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace" : undefined,
+    backgroundColor: JH.colors.surfaceMuted,
+    color: JH.colors.text,
     textAlignVertical: "top",
     overflow: "scroll",
     boxSizing: "border-box" as const,
+    ...webBorder,
     ...((Platform.OS === "web" ? { resize: "vertical" } : {}) as any),
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
   },
   inputSmall: {
-    padding: 14,
-    borderRadius: 14,
-    minHeight: 90,
-    fontSize: 13,
-    marginBottom: 12,
-    boxSizing: "border-box" as const,
-  },
-  output: {
-    flex: 1,
-    backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 20,
-    margin: 24,
-    shadowColor: "#64748b",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-  },
-  errorText: {
-    color: "#dc2626",
-    fontSize: 14,
-    marginTop: 12,
-    padding: 14,
-    backgroundColor: "#fef2f2",
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#fecaca",
-    fontWeight: "500",
+    padding: 12,
+    minHeight: 100,
+    fontSize: 12,
+    borderRadius: JH.radius.md,
   },
 });
 
-const webStyles = {
-  viewerWrapper: {
-    fontFamily: "'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
-    fontSize: 13.5,
-    lineHeight: 1.5,
-    maxHeight: "70vh",
+const divStyles = {
+  workbench: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
+    marginTop: 4,
+  } as React.CSSProperties,
+  workbenchSmall: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+    marginTop: 4,
+  } as React.CSSProperties,
+  viewerRow: {
+    display: "flex",
+    flexDirection: "row",
+    gap: 16,
+    alignItems: "flex-start",
+  } as React.CSSProperties,
+  viewerRowSmall: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  } as React.CSSProperties,
+  viewerPane: {
+    flex: "1 1 45%",
+    width: "50%",
+    minWidth: 280,
+    height: VIEWER_PANE_HEIGHT_PC,
+    minHeight: VIEWER_PANE_MIN_HEIGHT_PC,
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.xl,
+    border: `1px solid ${JH.colors.border}`,
+    padding: 16,
     overflow: "auto",
+    boxSizing: "border-box",
+    resize: "both",
+    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
+  } as React.CSSProperties,
+  viewerPaneSmall: {
+    width: "100%",
+    height: VIEWER_PANE_HEIGHT_MOBILE,
+    minHeight: VIEWER_PANE_HEIGHT_MOBILE,
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.border}`,
+    padding: 12,
+    overflow: "auto",
+    boxSizing: "border-box",
+  } as React.CSSProperties,
+  viewerBody: {
+    flex: 1,
+    minHeight: VIEWER_BODY_HEIGHT_PC,
+    backgroundColor: JH.colors.surfaceMuted,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.border}`,
+    overflow: "auto",
+    boxSizing: "border-box",
+  } as React.CSSProperties,
+  viewerBodySmall: {
+    flex: 1,
+    minHeight: 180,
+    backgroundColor: JH.colors.surfaceMuted,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.border}`,
+    overflow: "auto",
+    boxSizing: "border-box",
+    resize: "vertical",
+  } as React.CSSProperties,
+  toolsPanel: {
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.xl,
+    border: `1px solid ${JH.colors.border}`,
+    padding: "14px 16px",
+    boxSizing: "border-box",
+    boxShadow: "0 1px 3px rgba(15, 23, 42, 0.06)",
+  } as React.CSSProperties,
+  toolsPanelSmall: {
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.border}`,
+    padding: "12px 14px",
+    boxSizing: "border-box",
+  } as React.CSSProperties,
+  toolsPanelBody: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+    marginTop: 12,
+    paddingTop: 12,
+    borderTop: `1px solid ${JH.colors.border}`,
+  } as React.CSSProperties,
+  toolsPanelBodySmall: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTop: `1px solid ${JH.colors.border}`,
+  } as React.CSSProperties,
+  toolsGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: 12,
+    alignItems: "start",
+  } as React.CSSProperties,
+  toolsGridSmall: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  } as React.CSSProperties,
+  errorText: {
+    flex: 1,
+    color: JH.colors.danger,
+    fontSize: 14,
+    padding: 16,
+    backgroundColor: JH.colors.dangerBg,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.dangerBorder}`,
+    fontWeight: 500,
+    boxSizing: "border-box",
+  } as React.CSSProperties,
+  fullscreenOverlay: {
+    position: "fixed",
+    inset: 0,
+    zIndex: 10000,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    boxSizing: "border-box",
+    overflow: "hidden",
+    overscrollBehavior: "none",
+  } as React.CSSProperties,
+  fullscreenPanel: {
+    width: "min(1200px, 100%)",
+    height: "min(88vh, 900px)",
+    maxHeight: "88vh",
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: JH.colors.surface,
+    borderRadius: JH.radius.xl,
+    border: `1px solid ${JH.colors.border}`,
+    padding: 20,
+    boxSizing: "border-box",
+    boxShadow: "0 24px 48px rgba(15, 23, 42, 0.18)",
+    overflow: "hidden",
+  } as React.CSSProperties,
+  fullscreenBody: {
+    flex: 1,
+    minHeight: 0,
+    backgroundColor: JH.colors.surfaceMuted,
+    borderRadius: JH.radius.lg,
+    border: `1px solid ${JH.colors.border}`,
+    overflow: "auto",
+    overscrollBehavior: "contain",
+    boxSizing: "border-box",
+  } as React.CSSProperties,
+};
+
+const webStyles = {
+  loading: {
+    padding: 16,
+    color: JH.colors.textMuted,
+    fontSize: 13,
+  } as React.CSSProperties,
+  viewerWrapper: {
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+    fontSize: 13,
+    lineHeight: 1.6,
+    padding: "12px 14px",
+    height: "100%",
+    overflow: "auto",
+    color: JH.colors.textSecondary,
+  } as React.CSSProperties,
+  fullscreenViewerWrapper: {
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace",
+    fontSize: 13,
+    lineHeight: 1.6,
+    padding: "12px 14px",
+    minHeight: "100%",
+    overflow: "visible",
+    maxHeight: "none",
+    color: JH.colors.textSecondary,
   } as React.CSSProperties,
 };
